@@ -59,6 +59,10 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
           },
         ]}
         requests={[]}
+        page={1}
+        pageSize={40}
+        totalStudents={0}
+        initialQuery=""
       />
     );
   }
