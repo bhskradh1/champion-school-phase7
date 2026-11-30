@@ -211,132 +211,49 @@ export default async function AttendancePage() {
    * Then we group everything in memory.
    */
 
-  const sectionFilters = scopes
-    .map(
-      (scope) =>
-        `and(class_id.eq.${scope.class_id},section_id.eq.${scope.section_id})`
-    )
-    .join(',');
-
-  const [
-    enrollmentsResult,
-    recordsResult,
-  ] = await Promise.all([
-    /*
-     * Get all active enrollments for the authorized
-     * class/section combinations.
-     */
+  // Load only the initially selected section. Other sections are fetched
+  // by the client only when selected, avoiding full-school roster downloads.
+  const firstScope = scopes[0];
+  const [enrollmentsResult, recordsResult] = await Promise.all([
     supabase
       .from('student_enrollments')
-      .select(
-        `
-          student_id,
-          class_id,
-          section_id,
-          admission_no,
-          roll_no,
-          profiles!student_enrollments_student_id_fkey(
-            id,
-            full_name
-          )
-        `
-      )
+      .select(`
+        student_id,
+        class_id,
+        section_id,
+        admission_no,
+        roll_no,
+        profiles!student_enrollments_student_id_fkey(id, full_name)
+      `)
       .eq('is_active', true)
-      .or(sectionFilters),
-
-    /*
-     * Get TODAY's attendance for all authorized sections
-     * in one request. Other dates are loaded on demand by the
-     * component when the teacher picks a different date.
-     */
+      .eq('class_id', firstScope.class_id)
+      .eq('section_id', firstScope.section_id),
     supabase
       .from('attendance_records')
-      .select(
-        `
-          student_id,
-          class_id,
-          section_id,
-          status,
-          note,
-          attendance_date
-        `
-      )
+      .select('student_id,class_id,section_id,status,note,attendance_date')
       .eq('attendance_date', today)
-      .or(sectionFilters),
+      .eq('class_id', firstScope.class_id)
+      .eq('section_id', firstScope.section_id),
   ]);
 
-  /*
-   * ============================================================
-   * Build student rosters by section.
-   * ============================================================
-   */
-  const studentsByScope: Record<
-    string,
-    any[]
-  > = {};
-
-  for (const scope of scopes) {
-    studentsByScope[
-      `${scope.class_id}:${scope.section_id}`
-    ] = [];
-  }
-
-  for (const enrollment of enrollmentsResult.data || []) {
-    const key = `${enrollment.class_id}:${enrollment.section_id}`;
-
-    if (!studentsByScope[key]) {
-      studentsByScope[key] = [];
-    }
-
-    studentsByScope[key].push({
+  const firstKey = `${firstScope.class_id}:${firstScope.section_id}`;
+  const studentsByScope: Record<string, any[]> = {
+    [firstKey]: (enrollmentsResult.data || []).map((enrollment) => ({
       id: enrollment.student_id,
-      full_name:
-        (enrollment.profiles as any)?.full_name ||
-        'Student',
+      full_name: (enrollment.profiles as any)?.full_name || 'Student',
       admission_no: enrollment.admission_no,
       roll_no: enrollment.roll_no,
-    });
-  }
+    })).sort((a, b) => a.full_name.localeCompare(b.full_name)),
+  };
 
-  /*
-   * Sort each section once.
-   */
-  for (const key of Object.keys(
-    studentsByScope
-  )) {
-    studentsByScope[key].sort((a, b) =>
-      a.full_name.localeCompare(b.full_name)
-    );
-  }
-
-  /*
-   * ============================================================
-   * Build attendance records grouped by:
-   *
-   * class + section + date
-   * ============================================================
-   */
-  const initialRecords: Record<
-    string,
-    any[]
-  > = {};
-
-  for (const record of recordsResult.data || []) {
-    const key =
-      `${record.class_id}:` +
-      `${record.section_id}:` +
-      `${record.attendance_date}`;
-
-    if (!initialRecords[key]) {
-      initialRecords[key] = [];
-    }
-
-    initialRecords[key].push({
+  const recordKey = `${firstScope.class_id}:${firstScope.section_id}:${today}`;
+  const initialRecords: Record<string, any[]> = {
+    [recordKey]: (recordsResult.data || []).map((record) => ({
       student_id: record.student_id,
       status: record.status,
       note: record.note,
-    });
-  }
+    })),
+  };
 
   return (
     <Shell role={role}>
