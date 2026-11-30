@@ -237,7 +237,7 @@ export default async function AttendancePage() {
   if (enrollmentsResult.error || recordsResult.error || profilesError) {
     console.error('Attendance initial data load failed:', enrollmentsResult.error || recordsResult.error || profilesError);
   }
-  const profileById = new Map((studentProfiles || []).map((profile) => [profile.id, profile.full_name]));
+  const profileById = new Map((studentProfiles || []).map((profile) => [profile.id, profile.full_name] as const));
   const firstKey = `${firstScope.class_id}:${firstScope.section_id}`;
   const studentsByScope: Record<string, any[]> = {
     [firstKey]: firstEnrollments.map((enrollment) => ({
