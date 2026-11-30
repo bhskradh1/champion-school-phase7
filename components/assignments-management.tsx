@@ -21,7 +21,7 @@ export default function AssignmentsManagement({role,assignments,scopes,subjects,
   setLoadingSubmissions(true);
   const {data,error}=await supabase.from('assignment_submissions')
    .select('id,assignment_id,student_id,content,attachment_url,status,submitted_at,grade,feedback,graded_at,profiles!assignment_submissions_student_id_fkey(full_name)')
-   .eq('assignment_id',assignment.id).order('submitted_at',{ascending:false});
+   .eq('assignment_id',assignment.id).order('submitted_at',{ascending:false}).limit(100);
   if(error){alert(error.message);setLoadingSubmissions(false);return;}
   setSubmissionsByAssignment(previous=>({...previous,[assignment.id]:data||[]}));
   setLoadedSubmissionIds(previous=>new Set(previous).add(assignment.id));
