@@ -17,7 +17,7 @@ export default async function AssignmentsPage(){
    * submissions come back inside the assignments query.
    * (Was: reference data -> teacher scopes -> assignments -> submissions, one after another.)
    */
-  const select='id,teacher_id,class_id,section_id,subject_id,title,description,due_at,max_points,status,published_at,created_at,classes(name,grade),sections(name),subjects(name,code),profiles!assignments_teacher_id_fkey(full_name),assignment_submissions(id,assignment_id,student_id,content,attachment_url,status,submitted_at,grade,feedback,graded_at,profiles!assignment_submissions_student_id_fkey(full_name))';
+  const select='id,teacher_id,class_id,section_id,subject_id,title,description,due_at,max_points,status,published_at,created_at,classes(name,grade),sections(name),subjects(name,code),profiles!assignments_teacher_id_fkey(full_name)';
   const assignmentsQuery = role==='student'
     ? supabase.from('assignments').select(select).eq('status','published').order('due_at',{ascending:true,nullsFirst:false}).limit(100)
     : supabase.from('assignments').select(select).order('created_at',{ascending:false}).limit(100);
@@ -35,13 +35,24 @@ export default async function AssignmentsPage(){
     scopes=(classes||[]).flatMap(c=>(sections||[]).filter(s=>s.class_id===c.id).flatMap(s=>(subjects||[]).map(sub=>({class_id:c.id,section_id:s.id,class_name:c.name,grade:c.grade,section_name:s.name,subject_id:sub.id,subject_name:sub.name,subject_code:sub.code}))));
   }
 
-  // Split the embedded submissions back out into the shape the component expects.
-  const assignments:any[]=[]; const submissionMap:Record<string,any[]>={};
-  for(const row of ((assignmentsResult.data as any[]|null)||[])){
-    const { assignment_submissions, ...assignment } = row;
-    assignments.push(assignment);
-    if(assignment_submissions?.length) submissionMap[assignment.id]=assignment_submissions;
+  const assignments:any[] = (assignmentsResult.data as any[]|null) || [];
+  const submissionMap:Record<string,any[]> = {};
+
+  // Students need only their own submission status for the cards. Teacher/admin
+  // submission lists are fetched only when an assignment is opened.
+  if (role === 'student' && assignments.length) {
+    const { data: ownSubmissions } = await supabase
+      .from('assignment_submissions')
+      .select('id,assignment_id,student_id,content,attachment_url,status,submitted_at,grade,feedback,graded_at')
+      .eq('student_id', userId)
+      .in('assignment_id', assignments.map((assignment) => assignment.id))
+      .order('submitted_at', { ascending: false });
+
+    for (const submission of (ownSubmissions || []) as any[]) {
+      (submissionMap[submission.assignment_id] ||= []).push(submission);
+    }
   }
+
   return <Shell role={role}><AssignmentsManagement role={role} assignments={assignments} scopes={scopes} subjects={subjects||[]} submissions={submissionMap}/></Shell>;
 }
 function Shell({role,children}:{role:string;children:React.ReactNode}){return <div className="app-shell"><Sidebar role={role}/><main className="main"><div className="content"><div className="page-head"><div><Link href="/dashboard" className="back-link"><ArrowLeft size={16}/> Dashboard</Link><h1>Assignments</h1><p>{role==='student'?'Your published classwork, deadlines and submissions.':'Create, publish and review assignments within your teaching scope.'}</p></div><div className="security-chip"><ShieldCheck size={16}/> {role==='admin'?'Admin access':role==='teacher'?'Teaching scope':'Personal assignments'}</div></div>{children}</div></main></div>}
