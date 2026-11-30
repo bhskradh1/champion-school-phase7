@@ -202,12 +202,7 @@ export default function AttendanceManagement({
    */
   const [loadedKeys, setLoadedKeys] = useState<Set<string>>(
     () =>
-      new Set(
-        scopes.map(
-          (scope) =>
-            `${scope.class_id}:${scope.section_id}:${initialDate}`
-        )
-      )
+      new Set(Object.keys(initialRecords))
   );
 
   const loadingRecords =
@@ -252,12 +247,10 @@ export default function AttendanceManagement({
           return;
         }
 
-        if (data && data.length > 0) {
-          setRecords((previous) => ({
-            ...previous,
-            [recordKey]: data as unknown as RecordRow[],
-          }));
-        }
+        setRecords((previous) => ({
+          ...previous,
+          [recordKey]: (data || []) as unknown as RecordRow[],
+        }));
 
         setLoadedKeys((previous) =>
           new Set(previous).add(recordKey)
