@@ -142,9 +142,59 @@ export default function AttendanceManagement({
     [scopes, scopeKey]
   );
 
-  const roster = selected
-    ? studentsByScope[scopeKey] || []
-    : [];
+  const [rosters, setRosters] = useState(studentsByScope);
+  const [loadingRoster, setLoadingRoster] = useState(false);
+  const roster = selected ? rosters[scopeKey] || [] : [];
+
+  // Fetch a roster only when its section is first selected.
+  useEffect(() => {
+    if (!selected) return;
+    if (Object.prototype.hasOwnProperty.call(rosters, scopeKey)) { setLoadingRoster(false); return; }
+    const supabase = createClient();
+    if (!supabase) {
+      setRosters((previous) => ({ ...previous, [scopeKey]: [] }));
+      return;
+    }
+    let cancelled = false;
+    setLoadingRoster(true);
+    setError('');
+    supabase
+      .from('student_enrollments')
+      .select('student_id,admission_no,roll_no')
+      .eq('is_active', true)
+      .eq('class_id', selected.class_id)
+      .eq('section_id', selected.section_id)
+      .order('roll_no', { ascending: true, nullsFirst: false })
+      .then(async ({ data, error: rosterError }) => {
+        if (cancelled) return;
+        if (rosterError) {
+          setError(rosterError.message);
+          return;
+        }
+        const studentIds = [...new Set((data || []).map((row: any) => row.student_id))];
+        const { data: profiles, error: profilesError } = studentIds.length
+          ? await supabase.from('profiles').select('id,full_name').in('id', studentIds)
+          : { data: [], error: null };
+        if (cancelled) return;
+        if (profilesError) {
+          setError(profilesError.message);
+          return;
+        }
+        const profileById = new Map((profiles || []).map((profile: any) => [profile.id, profile.full_name] as const));
+        const students = (data || []).map((enrollment: any) => ({
+          id: enrollment.student_id,
+          full_name: profileById.get(enrollment.student_id) || 'Student',
+          admission_no: enrollment.admission_no,
+          roll_no: enrollment.roll_no,
+        }));
+        setRosters((previous) => ({ ...previous, [scopeKey]: students }));
+      })
+      .then(
+        () => { if (!cancelled) setLoadingRoster(false); },
+        () => { if (!cancelled) setLoadingRoster(false); }
+      );
+    return () => { cancelled = true; };
+  }, [selected, scopeKey, rosters]);
 
   const recordKey = selected
     ? `${selected.class_id}:${selected.section_id}:${date}`
@@ -158,26 +208,20 @@ export default function AttendanceManagement({
    * "present" - which could then be saved by mistake.)
    */
   const [loadedKeys, setLoadedKeys] = useState<Set<string>>(
-    () =>
-      new Set(
-        scopes.map(
-          (scope) =>
-            `${scope.class_id}:${scope.section_id}:${initialDate}`
-        )
-      )
+    () => new Set(Object.keys(initialRecords))
   );
+  const [failedRecordKeys, setFailedRecordKeys] = useState<Set<string>>(() => new Set());
 
-  const loadingRecords =
-    Boolean(recordKey) &&
-    Boolean(date) &&
-    !loadedKeys.has(recordKey);
+  const loadingRecords = Boolean(recordKey) && Boolean(date) &&
+    !loadedKeys.has(recordKey) && !failedRecordKeys.has(recordKey);
 
   useEffect(() => {
     if (
       !selected ||
       !date ||
       !recordKey ||
-      loadedKeys.has(recordKey)
+      loadedKeys.has(recordKey) ||
+      failedRecordKeys.has(recordKey)
     ) {
       return;
     }
@@ -206,15 +250,14 @@ export default function AttendanceManagement({
 
         if (loadError) {
           setError(loadError.message);
+          setFailedRecordKeys((previous) => new Set(previous).add(recordKey));
           return;
         }
 
-        if (data && data.length > 0) {
-          setRecords((previous) => ({
-            ...previous,
-            [recordKey]: data as unknown as RecordRow[],
-          }));
-        }
+        setRecords((previous) => ({
+          ...previous,
+          [recordKey]: (data || []) as unknown as RecordRow[],
+        }));
 
         setLoadedKeys((previous) =>
           new Set(previous).add(recordKey)
@@ -224,7 +267,7 @@ export default function AttendanceManagement({
     return () => {
       cancelled = true;
     };
-  }, [selected, recordKey, date, loadedKeys]);
+  }, [selected, recordKey, date, loadedKeys, failedRecordKeys]);
 
   const current = useMemo(() => {
     const saved =
@@ -513,6 +556,7 @@ export default function AttendanceManagement({
                 !selected ||
                 busy ||
                 loadingRecords ||
+                failedRecordKeys.has(recordKey) ||
                 !roster.length
               }
               onClick={save}
@@ -531,9 +575,9 @@ export default function AttendanceManagement({
           </div>
         </div>
 
-        {loadingRecords && (
+        {(loadingRecords || loadingRoster) && (
           <div className="loading-row">
-            Loading saved attendance…
+            Loading attendance register…
           </div>
         )}
 
@@ -546,6 +590,16 @@ export default function AttendanceManagement({
         {error && (
           <div className="form-error">
             {error}
+            {failedRecordKeys.has(recordKey) && (
+              <button type="button" className="secondary-btn" style={{ marginLeft: 10 }} onClick={() => {
+                setError('');
+                setFailedRecordKeys((previous) => {
+                  const next = new Set(previous);
+                  next.delete(recordKey);
+                  return next;
+                });
+              }}>Retry loading</button>
+            )}
           </div>
         )}
 

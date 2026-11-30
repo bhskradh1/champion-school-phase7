@@ -1,6 +1,7 @@
 'use client';
 
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CheckCircle2, Edit3, Mail, Phone, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserRound, X } from 'lucide-react';
 import ApprovalActions from '@/components/approval-actions';
@@ -22,17 +23,30 @@ type Request = {
 const PAGE_SIZE = 50;
 
 export default function StudentManagement({
-  students, classes, sections, years, requests, canManage
+  students, classes, sections, years, requests, canManage, page, pageSize, totalStudents, initialQuery
 }: {
   students: Student[]; classes: Option[]; sections: Option[]; years: Option[]; requests: Request[]; canManage: boolean;
+  page: number; pageSize: number; totalStudents: number; initialQuery: string;
 }) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [editing, setEditing] = useState<Student | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   // Typing stays responsive: the list re-filters after the keystroke is painted.
   const deferredQuery = useDeferredValue(query);
+
+  // Search is executed by Postgres; debounce navigation to avoid a request per keystroke.
+  useEffect(() => {
+    if (query.trim() === initialQuery) return;
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams();
+      if (query.trim()) params.set('q', query.trim().slice(0, 80));
+      params.set('page', '1');
+      window.location.assign(`/students?${params.toString()}`);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [query, initialQuery]);
 
   // Built once, instead of searching the class/section arrays for every student on every keystroke.
   const classById = useMemo(() => new Map(classes.map(c => [c.id, c] as const)), [classes]);
@@ -52,7 +66,7 @@ export default function StudentManagement({
 
   return <div>
     <div className="student-toolbar">
-      <div className="search wide"><Search size={18}/><input value={query} onChange={e => { setQuery(e.target.value); setVisibleCount(PAGE_SIZE); }} placeholder="Search name, email, admission no, class…"/></div>
+      <div className="search wide"><Search size={18}/><input value={query} onChange={e => { setQuery(e.target.value); setVisibleCount(PAGE_SIZE); }} placeholder="Search student name…"/></div>
       {canManage && <button className="primary-btn" onClick={() => setShowAdd(true)}><Plus size={17}/> Register student</button>}
     </div>
 
@@ -66,7 +80,7 @@ export default function StudentManagement({
     </section>}
 
     <section className="panel">
-      <div className="panel-head"><div><h3>Student directory</h3><p>{filtered.length} visible student{filtered.length === 1 ? '' : 's'} · {canManage ? 'Admin management enabled' : 'Teaching-scope access'}</p></div><div className="security-chip"><CheckCircle2 size={15}/> RLS protected</div></div>
+      <div className="panel-head"><div><h3>Student directory</h3><p>{totalStudents.toLocaleString()} students · Showing {students.length ? (page - 1) * pageSize + 1 : 0}–{(page - 1) * pageSize + students.length} · {canManage ? 'Admin management enabled' : 'Teaching-scope access'}</p></div><div className="security-chip"><CheckCircle2 size={15}/> RLS protected</div></div>
       <div className="table-wrap">
         <div className="table-head student-head"><span>STUDENT</span><span>CLASS / SECTION</span><span>ADMISSION</span><span>CONTACT</span><span>STATUS</span><span/></div>
         {filtered.slice(0, visibleCount).map(s => {
@@ -81,7 +95,11 @@ export default function StudentManagement({
           </div>
         })}
         {filtered.length===0 && <div className="loading-row">No students match your search.</div>}
-        {filtered.length>visibleCount && <div className="loading-row"><button className="secondary-btn" onClick={() => setVisibleCount(n => n + PAGE_SIZE)}>Show more ({filtered.length - visibleCount} remaining)</button></div>}
+        {totalStudents > pageSize && <div className="loading-row" style={{display:'flex',justifyContent:'center',gap:12,alignItems:'center'}}>
+          {page > 1 && <Link className="secondary-btn" href={`/students?page=${page - 1}${initialQuery ? `&q=${encodeURIComponent(initialQuery)}` : ''}`}>Previous</Link>}
+          <span className="muted">Page {page} of {Math.max(1, Math.ceil(totalStudents / pageSize))}</span>
+          {page * pageSize < totalStudents && <Link className="secondary-btn" href={`/students?page=${page + 1}${initialQuery ? `&q=${encodeURIComponent(initialQuery)}` : ''}`}>Next</Link>}
+        </div>}
       </div>
     </section>
 

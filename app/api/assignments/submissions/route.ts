@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { enforceDatabaseRateLimit } from '@/lib/utils/database-rate-limit';
 
 /**
  * GET /api/assignments/submissions
@@ -123,6 +124,9 @@ export async function POST(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
+    const rate = await enforceDatabaseRateLimit(supabase, 'assignment-submit', 8, 60);
+    if (rate.response) return rate.response;
 
     const body = await request.json();
     const { assignment_id, text_response, files } = body;

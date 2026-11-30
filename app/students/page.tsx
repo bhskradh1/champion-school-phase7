@@ -6,7 +6,11 @@ import StudentManagement from '@/components/student-management';
 import { getCurrentUser } from '@/lib/auth/current-user';
 import { getSchoolReferenceData } from '@/lib/supabase/cache';
 
-export default async function StudentsPage() {
+export default async function StudentsPage({ searchParams }: { searchParams: Promise<{ page?: string; q?: string }> }) {
+  const params = await searchParams;
+  const pageSize = 40;
+  const page = Math.max(1, Math.min(10000, Number.parseInt(params.page || '1', 10) || 1));
+  const query = (params.q || '').trim().slice(0, 80);
   const auth = await getCurrentUser();
 
   const {
@@ -55,6 +59,10 @@ export default async function StudentsPage() {
           },
         ]}
         requests={[]}
+        page={1}
+        pageSize={40}
+        totalStudents={0}
+        initialQuery=""
       />
     );
   }
@@ -71,6 +79,10 @@ export default async function StudentsPage() {
         sections={[]}
         years={[]}
         requests={[]}
+        page={1}
+        pageSize={pageSize}
+        totalStudents={0}
+        initialQuery={query}
       />
     );
   }
@@ -88,27 +100,18 @@ export default async function StudentsPage() {
   const [
     reference,
     studentsResult,
-    enrollmentsResult,
     requestsResult,
   ] = await Promise.all([
     getSchoolReferenceData(),
 
-    supabase
-      .from('profiles')
-      .select(
-        'id,full_name,email,phone,is_active,created_at'
-      )
-      .eq('role', 'student')
-      .order('full_name'),
-
-    supabase
-      .from('student_enrollments')
-      .select(
-        'id,student_id,class_id,section_id,academic_year_id,admission_no,roll_no,is_active'
-      )
-      .order('created_at', {
-        ascending: false,
-      }),
+    (async () => {
+      let studentQuery = supabase
+        .from('profiles')
+        .select('id,full_name,email,phone,is_active,created_at', { count: 'exact' })
+        .eq('role', 'student');
+      if (query) studentQuery = studentQuery.ilike('full_name', `%${query.replace(/[%,()]/g, '')}%`);
+      return studentQuery.order('full_name').range((page - 1) * pageSize, page * pageSize - 1);
+    })(),
 
     supabase
       .from('student_approval_requests')
@@ -127,14 +130,21 @@ export default async function StudentsPage() {
       .in('status', ['pending', 'teacher_approved'])
       .order('created_at', {
         ascending: false,
-      }),
+      })
+      .limit(20),
   ]);
 
   const students =
     studentsResult.data || [];
 
-  const enrollments =
-    enrollmentsResult.data || [];
+  const studentIds = students.map((student) => student.id);
+  const { data: enrollments } = studentIds.length
+    ? await supabase
+        .from('student_enrollments')
+        .select('id,student_id,class_id,section_id,academic_year_id,admission_no,roll_no,is_active')
+        .in('student_id', studentIds)
+        .order('created_at', { ascending: false })
+    : { data: [] as any[] };
 
   const requests =
     requestsResult.data || [];
@@ -151,7 +161,7 @@ export default async function StudentsPage() {
   const enrollmentByStudentId =
     new Map<string, any>();
 
-  for (const enrollment of enrollments) {
+  for (const enrollment of (enrollments || [])) {
     if (
       !enrollmentByStudentId.has(
         enrollment.student_id
@@ -182,6 +192,10 @@ export default async function StudentsPage() {
       sections={reference.sections}
       years={reference.years}
       requests={requests}
+      page={page}
+      pageSize={pageSize}
+      totalStudents={studentsResult.count || 0}
+      initialQuery={query}
     />
   );
 }
@@ -193,6 +207,10 @@ function Shell({
   sections,
   years,
   requests,
+  page,
+  pageSize,
+  totalStudents,
+  initialQuery,
 }: {
   canManage: boolean;
   students: any[];
@@ -200,6 +218,10 @@ function Shell({
   sections: any[];
   years: any[];
   requests: any[];
+  page: number;
+  pageSize: number;
+  totalStudents: number;
+  initialQuery: string;
 }) {
   return (
     <div className="app-shell">
@@ -245,6 +267,10 @@ function Shell({
             years={years}
             requests={requests}
             canManage={canManage}
+            page={page}
+            pageSize={pageSize}
+            totalStudents={totalStudents}
+            initialQuery={initialQuery}
           />
         </div>
       </main>
