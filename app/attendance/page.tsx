@@ -217,14 +217,7 @@ export default async function AttendancePage() {
   const [enrollmentsResult, recordsResult] = await Promise.all([
     supabase
       .from('student_enrollments')
-      .select(`
-        student_id,
-        class_id,
-        section_id,
-        admission_no,
-        roll_no,
-        profiles!student_enrollments_student_id_fkey(id, full_name)
-      `)
+      .select('student_id,class_id,section_id,admission_no,roll_no')
       .eq('is_active', true)
       .eq('class_id', firstScope.class_id)
       .eq('section_id', firstScope.section_id),
@@ -236,11 +229,20 @@ export default async function AttendancePage() {
       .eq('section_id', firstScope.section_id),
   ]);
 
+  const firstEnrollments = enrollmentsResult.data || [];
+  const firstStudentIds = [...new Set(firstEnrollments.map((row) => row.student_id))];
+  const { data: studentProfiles, error: profilesError } = firstStudentIds.length
+    ? await supabase.from('profiles').select('id,full_name').in('id', firstStudentIds)
+    : { data: [], error: null };
+  if (enrollmentsResult.error || recordsResult.error || profilesError) {
+    console.error('Attendance initial data load failed:', enrollmentsResult.error || recordsResult.error || profilesError);
+  }
+  const profileById = new Map((studentProfiles || []).map((profile) => [profile.id, profile.full_name]));
   const firstKey = `${firstScope.class_id}:${firstScope.section_id}`;
   const studentsByScope: Record<string, any[]> = {
-    [firstKey]: (enrollmentsResult.data || []).map((enrollment) => ({
+    [firstKey]: firstEnrollments.map((enrollment) => ({
       id: enrollment.student_id,
-      full_name: (enrollment.profiles as any)?.full_name || 'Student',
+      full_name: profileById.get(enrollment.student_id) || 'Student',
       admission_no: enrollment.admission_no,
       roll_no: enrollment.roll_no,
     })).sort((a, b) => a.full_name.localeCompare(b.full_name)),
