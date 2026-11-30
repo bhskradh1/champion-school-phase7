@@ -189,9 +189,10 @@ export default function AttendanceManagement({
         }));
         setRosters((previous) => ({ ...previous, [scopeKey]: students }));
       })
-      .finally(() => {
-        if (!cancelled) setLoadingRoster(false);
-      });
+      .then(
+        () => { if (!cancelled) setLoadingRoster(false); },
+        () => { if (!cancelled) setLoadingRoster(false); }
+      );
     return () => { cancelled = true; };
   }, [selected, scopeKey, rosters]);
 
