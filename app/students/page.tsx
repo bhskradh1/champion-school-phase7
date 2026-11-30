@@ -79,6 +79,10 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
         sections={[]}
         years={[]}
         requests={[]}
+        page={1}
+        pageSize={pageSize}
+        totalStudents={0}
+        initialQuery={query}
       />
     );
   }
@@ -157,7 +161,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   const enrollmentByStudentId =
     new Map<string, any>();
 
-  for (const enrollment of enrollments) {
+  for (const enrollment of (enrollments || [])) {
     if (
       !enrollmentByStudentId.has(
         enrollment.student_id
