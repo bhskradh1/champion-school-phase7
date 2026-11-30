@@ -96,15 +96,14 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   ] = await Promise.all([
     getSchoolReferenceData(),
 
-    supabase
-      .from('profiles')
-      .select(
-        'id,full_name,email,phone,is_active,created_at', { count: 'exact' }
-      )
-      .eq('role', 'student')
-      .ilike('full_name', query ? `%${query.replace(/[%,()]/g, '')}%` : '%')
-      .order('full_name')
-      .range((page - 1) * pageSize, page * pageSize - 1),
+    (async () => {
+      let studentQuery = supabase
+        .from('profiles')
+        .select('id,full_name,email,phone,is_active,created_at', { count: 'exact' })
+        .eq('role', 'student');
+      if (query) studentQuery = studentQuery.ilike('full_name', `%${query.replace(/[%,()]/g, '')}%`);
+      return studentQuery.order('full_name').range((page - 1) * pageSize, page * pageSize - 1);
+    })(),
 
     supabase
       .from('student_approval_requests')
@@ -260,6 +259,10 @@ function Shell({
             years={years}
             requests={requests}
             canManage={canManage}
+            page={page}
+            pageSize={pageSize}
+            totalStudents={totalStudents}
+            initialQuery={initialQuery}
           />
         </div>
       </main>
