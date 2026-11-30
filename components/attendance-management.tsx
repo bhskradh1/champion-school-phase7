@@ -142,9 +142,52 @@ export default function AttendanceManagement({
     [scopes, scopeKey]
   );
 
-  const roster = selected
-    ? studentsByScope[scopeKey] || []
-    : [];
+  const [rosters, setRosters] = useState(studentsByScope);
+  const [loadingRoster, setLoadingRoster] = useState(false);
+  const roster = selected ? rosters[scopeKey] || [] : [];
+
+  // Fetch a roster only when its section is first selected.
+  useEffect(() => {
+    if (!selected || Object.prototype.hasOwnProperty.call(rosters, scopeKey)) return;
+    const supabase = createClient();
+    if (!supabase) {
+      setRosters((previous) => ({ ...previous, [scopeKey]: [] }));
+      return;
+    }
+    let cancelled = false;
+    setLoadingRoster(true);
+    setError('');
+    supabase
+      .from('student_enrollments')
+      .select(`
+        student_id,
+        admission_no,
+        roll_no,
+        profiles!student_enrollments_student_id_fkey(id, full_name)
+      `)
+      .eq('is_active', true)
+      .eq('class_id', selected.class_id)
+      .eq('section_id', selected.section_id)
+      .order('roll_no', { ascending: true, nullsFirst: false })
+      .then(({ data, error: rosterError }) => {
+        if (cancelled) return;
+        if (rosterError) {
+          setError(rosterError.message);
+          return;
+        }
+        const students = (data || []).map((enrollment: any) => ({
+          id: enrollment.student_id,
+          full_name: enrollment.profiles?.full_name || 'Student',
+          admission_no: enrollment.admission_no,
+          roll_no: enrollment.roll_no,
+        }));
+        setRosters((previous) => ({ ...previous, [scopeKey]: students }));
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRoster(false);
+      });
+    return () => { cancelled = true; };
+  }, [selected, scopeKey, rosters]);
 
   const recordKey = selected
     ? `${selected.class_id}:${selected.section_id}:${date}`
@@ -531,9 +574,9 @@ export default function AttendanceManagement({
           </div>
         </div>
 
-        {loadingRecords && (
+        {(loadingRecords || loadingRoster) && (
           <div className="loading-row">
-            Loading saved attendance…
+            Loading attendance register…
           </div>
         )}
 
