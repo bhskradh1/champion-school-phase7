@@ -13,10 +13,10 @@ create index if not exists idx_enrollments_student_created
 create index if not exists idx_approval_status_created
   on public.student_approval_requests (status, created_at desc);
 
-create schema if not exists private;
-revoke all on schema private from public, anon, authenticated;
+create schema if not exists school_internal;
+revoke all on schema school_internal from public, anon, authenticated;
 
-create table if not exists private.api_rate_limits (
+create table if not exists school_internal.api_rate_limits (
   user_id uuid not null,
   action text not null,
   window_start timestamptz not null,
@@ -25,8 +25,8 @@ create table if not exists private.api_rate_limits (
   constraint api_rate_limits_count_positive check (request_count >= 0)
 );
 
-revoke all on private.api_rate_limits from public, anon, authenticated;
-alter table private.api_rate_limits enable row level security;
+revoke all on school_internal.api_rate_limits from public, anon, authenticated;
+alter table school_internal.api_rate_limits enable row level security;
 
 create or replace function public.consume_api_rate_limit(
   p_action text,
@@ -58,7 +58,7 @@ begin
     floor(extract(epoch from v_now) / p_window_seconds) * p_window_seconds
   );
 
-  insert into private.api_rate_limits as current_limit
+  insert into school_internal.api_rate_limits as current_limit
     (user_id, action, window_start, request_count)
   values (v_user_id, p_action, v_window_start, 1)
   on conflict (user_id, action) do update
