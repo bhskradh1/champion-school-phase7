@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createClient as createSupabaseAdmin } from '@supabase/supabase-js';
 import { getSiteUrl } from '@/lib/site-url';
+import { enforceDatabaseRateLimit } from '@/lib/utils/database-rate-limit';
 
 async function requireAdmin() {
   const supabase = await createClient();
@@ -25,6 +26,8 @@ function adminClient() {
 export async function POST(request: Request) {
   const auth = await requireAdmin();
   if (auth.error) return NextResponse.json({ error: auth.error }, { status: 401 });
+  const rate = await enforceDatabaseRateLimit(auth.supabase, 'admin-student-create', 8, 60);
+  if (rate.response) return rate.response;
 
   const body = await request.json();
   const name = String(body.full_name || '').trim();
@@ -88,6 +91,8 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const auth = await requireAdmin();
   if (auth.error) return NextResponse.json({ error: auth.error }, { status: 401 });
+  const rate = await enforceDatabaseRateLimit(auth.supabase, 'admin-student-update', 30, 60);
+  if (rate.response) return rate.response;
 
   const body = await request.json();
   const studentId = String(body.student_id || '');
