@@ -2,7 +2,7 @@ name: CI/CD Pipeline
 
 on:
   push:
-    branches: [main, develop, master]
+    branches: [main, develop, master, performance-hardening]
   pull_request:
     branches: [main, master]
 
