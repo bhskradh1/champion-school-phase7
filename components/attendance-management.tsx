@@ -165,7 +165,7 @@ export default function AttendanceManagement({
       .eq('class_id', selected.class_id)
       .eq('section_id', selected.section_id)
       .order('roll_no', { ascending: true, nullsFirst: false })
-      .then(({ data, error: rosterError }) => {
+      .then(async ({ data, error: rosterError }) => {
         if (cancelled) return;
         if (rosterError) {
           setError(rosterError.message);
