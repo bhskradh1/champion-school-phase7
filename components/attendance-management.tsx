@@ -180,7 +180,7 @@ export default function AttendanceManagement({
           setError(profilesError.message);
           return;
         }
-        const profileById = new Map((profiles || []).map((profile: any) => [profile.id, profile.full_name]));
+        const profileById = new Map((profiles || []).map((profile: any) => [profile.id, profile.full_name] as const));
         const students = (data || []).map((enrollment: any) => ({
           id: enrollment.student_id,
           full_name: profileById.get(enrollment.student_id) || 'Student',
